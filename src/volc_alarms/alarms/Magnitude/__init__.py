@@ -116,7 +116,7 @@ def run_alarm(config, T0, test_flag=False, mm_flag=True, icinga_flag=True, force
             continue
 
         logger.info(f"Processing event {row.event_id}")
-        evt_url = f"{os.getenv('FDSN_URL')}eventid={row.event_id}"
+        evt_url = f"{os.getenv('FDSN_URL')}eventid={row.event_id}&includearrivals=True"
         subject, message, attachment, eq, volcs = process_event(evt_url, config, test=test_flag)
 
         state = "CRITICAL"

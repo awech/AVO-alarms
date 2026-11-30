@@ -177,10 +177,11 @@ def eq_picks_to_dataframe(cat):
     for eq in catalog:
         for p in eq.picks:
             wid = p.waveform_id
-            net, sta, loc, chan = wid.id.split(".")
+            nslc = wid.id.replace(" ", "")
+            net, sta, loc, chan = nslc.split(".")
             ns = f"{net}.{sta}"
             if ns not in NS:
-                logger.info(f"Getting lat/lon info for {wid.id}")
+                logger.info(f"Getting lat/lon info for {nslc}")
                 inventory = client.get_stations(
                     network=net, station=sta, location=loc, channel=chan
                 )
@@ -198,7 +199,7 @@ def eq_picks_to_dataframe(cat):
                 )
 
                 NS.append(ns)
-                NSLC.append(wid.id)
+                NSLC.append(nslc)
                 LATS.append(sta_lat)
                 LONS.append(sta_lon)
                 DIST.append(dist)

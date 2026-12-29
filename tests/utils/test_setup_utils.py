@@ -229,6 +229,8 @@ def test_load_environment_applies_path_and_scalar_defaults(monkeypatch):
     for key in (
         "CONFIGS_DIR", "LOGS_DIR", "LOCK_DIR", "DB_FILE", "WINSTON_HOST",
         "WINSTON_PORT", "SMTP_SECURITY", "PIREP_URL", "LOG_HOUR_INTERVAL",
+        "MATTERMOST_CONNECT_TIMEOUT", "MATTERMOST_READ_TIMEOUT",
+        "MATTERMOST_LOGIN_ATTEMPTS",
     ):
         monkeypatch.delenv(key, raising=False)
 
@@ -246,6 +248,9 @@ def test_load_environment_applies_path_and_scalar_defaults(monkeypatch):
     assert _os.environ["SMTP_SECURITY"] == "ssl"
     assert _os.environ["PIREP_URL"].startswith("https://")
     assert _os.environ["LOG_HOUR_INTERVAL"] == "12"
+    assert _os.environ["MATTERMOST_CONNECT_TIMEOUT"] == "5"
+    assert _os.environ["MATTERMOST_READ_TIMEOUT"] == "30"
+    assert _os.environ["MATTERMOST_LOGIN_ATTEMPTS"] == "3"
 
 
 def test_load_environment_does_not_overwrite_existing_values(monkeypatch):

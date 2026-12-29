@@ -259,14 +259,25 @@ def send_alert(alarm_name, subject, body, attachment=None, test=False):
 def connect_mattermost():
     """Establish and authenticate connection to Mattermost server.
 
+    Every request uses a (connect, read) timeout, and login is attempted several
+    times (sleeping 2 s, then 4 s, ... between attempts). If every attempt fails
+    the last exception is re-raised. Without a timeout, mattermostdriver lets an
+    unreachable server hang for ~2 minutes.
+
     Uses environment variables:
     - MATTERMOST_SERVER_URL
     - MATTERMOST_USER_ID
     - MATTERMOST_USER_PASS
+    - MATTERMOST_CONNECT_TIMEOUT: seconds to wait to connect
+    - MATTERMOST_READ_TIMEOUT: seconds to wait for a response
+    - MATTERMOST_LOGIN_ATTEMPTS: login attempts before giving up (minimum 1)
     - REQUESTS_CA_BUNDLE (optional): path to a CA bundle for TLS verification.
       Falls back to the default trust store (certifi) if unset. This is the
       standard variable honored by the ``requests`` library that
       ``mattermostdriver`` uses internally.
+
+    The three ``MATTERMOST_*`` timeout/attempt variables have defaults (5, 30 and
+    3) applied by ``setup_utils.load_environment``; override them in ``.env``.
 
     Returns
     -------
@@ -274,6 +285,10 @@ def connect_mattermost():
         Authenticated Mattermost driver instance
     """
     from mattermostdriver import Driver
+
+    connect_timeout = float(os.environ["MATTERMOST_CONNECT_TIMEOUT"])
+    read_timeout = float(os.environ["MATTERMOST_READ_TIMEOUT"])
+    login_attempts = max(1, int(os.environ["MATTERMOST_LOGIN_ATTEMPTS"]))
     
     mm = Driver(
         {
@@ -283,9 +298,21 @@ def connect_mattermost():
             "scheme": "https",
             "port": 443,
             "verify": os.environ.get("REQUESTS_CA_BUNDLE") or True,
+            "request_timeout": (connect_timeout, read_timeout),
         }
     )
-    mm.login();
+
+    for attempt in range(1, login_attempts + 1):
+        try:
+            mm.login()
+            break
+        except requests.exceptions.RequestException as e:
+            if attempt == login_attempts:
+                raise
+            logger.warning(
+                f"Mattermost login failed (attempt {attempt}/{login_attempts}): {e}"
+            )
+            time.sleep(2 * attempt)
 
     return mm
 

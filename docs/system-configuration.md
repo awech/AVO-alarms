@@ -93,6 +93,16 @@ Inferred from the installed package location (project root).
 | SMTP security   | `SMTP_SECURITY`      | `ssl` (implicit TLS; or `starttls`) |
 
 
+### Mattermost
+
+Used when posting with `--mm`. The timeouts apply to every Mattermost request (login, figure upload, post); without them an unreachable server can hang a run for about 2 minutes. If every login attempt fails, the post is skipped and the email/SMS and Icinga steps still run.
+
+| Parameter        | Environment variable         | Default |
+|------------------|------------------------------|---------|
+| Connect timeout  | `MATTERMOST_CONNECT_TIMEOUT` | `5` s   |
+| Read timeout     | `MATTERMOST_READ_TIMEOUT`    | `30` s  |
+| Login attempts   | `MATTERMOST_LOGIN_ATTEMPTS`  | `3`     |
+
 ### Logging & timezone
 
 | Parameter             | Environment variable | Default                  |

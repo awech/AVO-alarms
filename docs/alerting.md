@@ -144,8 +144,13 @@ Add the following to your `.env` (see `.env_example`):
 | `MATTERMOST_DEFAULT_CHANNEL_ID` | Channel that receives alarms with no channel override     |
 | `MATTERMOST_POST_URL`           | Base URL used to build a permalink back to the post       |
 | `MATTERMOST_TEST_CHANNEL_ID`    | Channel used when running with `--test` (optional)        |
+| `MATTERMOST_CONNECT_TIMEOUT`    | Seconds to wait to connect (optional, default `5`)        |
+| `MATTERMOST_READ_TIMEOUT`       | Seconds to wait for a response (optional, default `30`)   |
+| `MATTERMOST_LOGIN_ATTEMPTS`     | Login attempts before giving up (optional, default `3`)   |
 
 TLS verification uses the standard `REQUESTS_CA_BUNDLE` variable honored by `requests` (which `mattermostdriver` wraps). If unset, it falls back to the default trust store (certifi).
+
+Every Mattermost request uses the connect/read timeouts above, and login is retried (2 s, then 4 s, ... between attempts). If every attempt fails, the post is skipped and the error is logged; the email/SMS and Icinga steps still run.
 
 ### Channel routing
 

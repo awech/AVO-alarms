@@ -110,6 +110,13 @@ def load_environment(env_file=None):
     # 'starttls' -> connect in the clear then upgrade (typically port 587)
     os.environ.setdefault("SMTP_SECURITY", "ssl")
 
+    # --- Mattermost defaults (overridden by .env or shell exports) ---
+    # Seconds to wait to connect / to read a response on every Mattermost
+    # request, and how many times to try logging in (messaging.connect_mattermost)
+    os.environ.setdefault("MATTERMOST_CONNECT_TIMEOUT", "5")
+    os.environ.setdefault("MATTERMOST_READ_TIMEOUT", "30")
+    os.environ.setdefault("MATTERMOST_LOGIN_ATTEMPTS", "3")
+
     # --- Non-path defaults ---
     os.environ.setdefault("TIMEZONE", _detect_system_tz())
     os.environ.setdefault("LOG_HOUR_INTERVAL", "12")

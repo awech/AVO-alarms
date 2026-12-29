@@ -449,6 +449,10 @@ def test_connect_mattermost_builds_driver_and_logs_in(monkeypatch):
     monkeypatch.setenv("MATTERMOST_USER_ID", "uid")
     monkeypatch.setenv("MATTERMOST_USER_PASS", "pw")
     monkeypatch.delenv("REQUESTS_CA_BUNDLE", raising=False)
+    # These defaults are normally applied by setup_utils.load_environment().
+    monkeypatch.setenv("MATTERMOST_CONNECT_TIMEOUT", "5")
+    monkeypatch.setenv("MATTERMOST_READ_TIMEOUT", "30")
+    monkeypatch.setenv("MATTERMOST_LOGIN_ATTEMPTS", "3")
 
     captured = {}
 
@@ -472,7 +476,102 @@ def test_connect_mattermost_builds_driver_and_logs_in(monkeypatch):
     assert captured["options"]["url"] == "mm.example"
     assert captured["options"]["login_id"] == "uid"
     assert captured["options"]["verify"] is True  # default when CA bundle unset
+    assert captured["options"]["request_timeout"] == (5, 30)
     assert mm.logged_in is True
+
+
+def _install_fake_driver(monkeypatch, login_side_effects):
+    """Install a fake mattermostdriver whose login() consumes side effects."""
+    import sys
+    import types as _types
+
+    monkeypatch.setenv("MATTERMOST_SERVER_URL", "mm.example")
+    monkeypatch.setenv("MATTERMOST_USER_ID", "uid")
+    monkeypatch.setenv("MATTERMOST_USER_PASS", "pw")
+    # These defaults are normally applied by setup_utils.load_environment().
+    monkeypatch.setenv("MATTERMOST_CONNECT_TIMEOUT", "5")
+    monkeypatch.setenv("MATTERMOST_READ_TIMEOUT", "30")
+    monkeypatch.setenv("MATTERMOST_LOGIN_ATTEMPTS", "3")
+    calls = {"login": 0}
+
+    class _FakeDriver:
+        def __init__(self, options):
+            calls["options"] = options
+
+        def login(self):
+            effect = login_side_effects[calls["login"]]
+            calls["login"] += 1
+            if effect is not None:
+                raise effect
+
+    fake_module = _types.ModuleType("mattermostdriver")
+    fake_module.Driver = _FakeDriver
+    monkeypatch.setitem(sys.modules, "mattermostdriver", fake_module)
+
+    sleeps = []
+    monkeypatch.setattr(messaging.time, "sleep", lambda s: sleeps.append(s))
+    return calls, sleeps
+
+
+def test_connect_mattermost_retries_login_until_success(monkeypatch):
+    """A transient connect timeout is retried with 2 s then 4 s backoff."""
+    import requests
+
+    timeout = requests.exceptions.ConnectTimeout("timed out")
+    calls, sleeps = _install_fake_driver(monkeypatch, [timeout, timeout, None])
+
+    mm = messaging.connect_mattermost()
+
+    assert mm is not None
+    assert calls["login"] == 3
+    assert sleeps == [2, 4]
+
+
+def test_connect_mattermost_raises_after_final_login_attempt(monkeypatch):
+    """After the last failed attempt the original exception is re-raised."""
+    import requests
+
+    timeout = requests.exceptions.ConnectTimeout("timed out")
+    calls, sleeps = _install_fake_driver(monkeypatch, [timeout, timeout, timeout])
+
+    with pytest.raises(requests.exceptions.ConnectTimeout):
+        messaging.connect_mattermost()
+
+    assert calls["login"] == 3
+    assert sleeps == [2, 4]  # no sleep after the final attempt
+
+
+def test_connect_mattermost_timeouts_and_attempts_come_from_env(monkeypatch):
+    """MATTERMOST_* env vars override the timeout and login-attempt defaults."""
+    import requests
+
+    timeout = requests.exceptions.ConnectTimeout("timed out")
+    calls, sleeps = _install_fake_driver(monkeypatch, [timeout, timeout])
+    monkeypatch.setenv("MATTERMOST_CONNECT_TIMEOUT", "2")
+    monkeypatch.setenv("MATTERMOST_READ_TIMEOUT", "10.5")
+    monkeypatch.setenv("MATTERMOST_LOGIN_ATTEMPTS", "2")
+
+    with pytest.raises(requests.exceptions.ConnectTimeout):
+        messaging.connect_mattermost()
+
+    assert calls["options"]["request_timeout"] == (2.0, 10.5)
+    assert calls["login"] == 2
+    assert sleeps == [2]
+
+
+def test_connect_mattermost_login_attempts_never_below_one(monkeypatch):
+    """A zero/negative MATTERMOST_LOGIN_ATTEMPTS still tries login exactly once."""
+    import requests
+
+    timeout = requests.exceptions.ConnectTimeout("timed out")
+    calls, sleeps = _install_fake_driver(monkeypatch, [timeout])
+    monkeypatch.setenv("MATTERMOST_LOGIN_ATTEMPTS", "0")
+
+    with pytest.raises(requests.exceptions.ConnectTimeout):
+        messaging.connect_mattermost()
+
+    assert calls["login"] == 1
+    assert sleeps == []
 
 
 # ---------------------------------------------------------------------------
